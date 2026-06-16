@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>navInclude — C++ Include Dependency Graph</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='28' font-size='28'>🔗</text></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dagre/0.8.5/dagre.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape-dagre@2.5.0/cytoscape-dagre.min.js"></script>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="top-bar">
+  <div class="logo">
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="14" stroke="#4FC3F7" stroke-width="2.5" fill="none"/>
+      <circle cx="10" cy="14" r="3" fill="#81C784"/>
+      <circle cx="22" cy="18" r="3" fill="#4FC3F7"/>
+      <line x1="12.5" y1="15.5" x2="19.5" y2="17.5" stroke="#e0e0e0" stroke-width="1.5"/>
+    </svg>
+    <h1>navInclude</h1>
+  </div>
+  <div class="input-group">
+    <input type="text" id="project-path" data-i18n="project_path_placeholder" placeholder="C++ CMake project path..." autocomplete="off">
+    <button id="browse-btn" class="btn-browse" title="Browse folders">📁</button>
+    <button id="analyze-btn" class="btn-primary" data-i18n="btn_analyze">Analyze</button>
+  </div>
+  <div class="actions">
+    <button id="lang-btn" class="btn-lang" data-i18n="btn_lang" title="Switch language">中</button>
+    <button id="fit-btn" class="btn-icon" data-i18n-title="btn_fit" title="Fit to screen">⊞</button>
+    <button id="reset-btn" class="btn-icon" data-i18n-title="btn_reset" title="Reset view">↺</button>
+    <span id="status" class="status-text" data-i18n="status_ready">Ready</span>
+  </div>
+</header>
+
+<div class="main-container">
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <h3 data-i18n="section_targets">Targets</h3>
+      <div id="target-list" class="target-list">
+        <span class="placeholder" data-i18n="placeholder_targets">Run analysis to see targets</span>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <h3 data-i18n="section_display">Display Mode</h3>
+      <label class="toggle">
+        <input type="checkbox" id="target-compound-mode" checked>
+        <span data-i18n="toggle_container">Target as container</span>
+      </label>
+      <span class="mode-hint" id="mode-hint" data-i18n="mode_hint_container">Files nested inside targets</span>
+    </div>
+    <div class="sidebar-section">
+      <h3 data-i18n="section_legend">Legend</h3>
+      <div class="legend">
+        <div class="legend-item"><span class="dot target"></span> <span data-i18n="legend_target">Target</span></div>
+        <div class="legend-item"><span class="dot source"></span> <span data-i18n="legend_source">Source (.cpp)</span></div>
+        <div class="legend-item"><span class="dot header"></span> <span data-i18n="legend_header">Header (.h)</span></div>
+        <div class="legend-item"><span class="dot external"></span> <span data-i18n="legend_external">External Lib</span></div>
+        <div class="legend-item"><span class="dot entry"></span> <span data-i18n="legend_entry">Entry (main)</span></div>
+        <div class="legend-edge"><span class="edge-line target-dep"></span> <span data-i18n="legend_target_dep">Target Dep</span></div>
+        <div class="legend-edge"><span class="edge-line include"></span> <span data-i18n="legend_include">#include</span></div>
+        <div class="legend-edge"><span class="edge-line target-member"></span> <span data-i18n="legend_target_member">Target Member</span></div>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <h3 data-i18n="section_filters">Filters</h3>
+      <label class="toggle">
+        <input type="checkbox" id="show-external" checked>
+        <span data-i18n="toggle_external">Show external libs</span>
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="show-isolated" checked>
+        <span data-i18n="toggle_isolated">Show isolated files</span>
+      </label>
+      <div class="search-box">
+        <input type="text" id="search-input" data-i18n="placeholder_search" placeholder="Search file...">
+      </div>
+    </div>
+    <div class="sidebar-section" id="detail-panel" style="display:none;">
+      <h3 data-i18n="section_details">File Details</h3>
+      <div id="detail-content"></div>
+      <button id="hide-node-btn" class="btn-hide" data-i18n="btn_hide_node">✕ Hide Node</button>
+    </div>
+    <div class="sidebar-section" id="hidden-panel" style="display:none;">
+      <h3><span data-i18n="section_hidden">Hidden Nodes</span> <span id="hidden-count"></span></h3>
+      <div id="hidden-list"></div>
+      <button id="restore-all-btn" class="btn-restore" style="display:none;" data-i18n="btn_restore_all">↩ Restore All</button>
+    </div>
+    <div class="sidebar-section">
+      <button id="hide-stdlib-btn" class="btn-stdlib" data-i18n="btn_hide_stdlib">Hide All Standard Library</button>
+    </div>
+    <div class="sidebar-section info-box">
+      <h3>ℹ️ <span data-i18n="info_title">已知限制</span></h3>
+      <p data-i18n="info_conditional">条件编译宏 (#ifdef / #if / #else) 不会被求值，所有分支的 #include 都会被扫描。图中展示的是全量潜在依赖，非特定构建配置下的实际依赖。</p>
+      <p data-i18n="info_comments">注释内的 #include 不会被误识别。</p>
+    </div>
+  </aside>
+
+  <main id="graph-container">
+    <div id="loading" class="loading-overlay" style="display:none;">
+      <div class="spinner"></div>
+      <p data-i18n="loading">Analyzing project...</p>
+    </div>
+    <div id="graph-cy"></div>
+    <div id="node-close-btn" class="node-close-btn" title="Hide this node">✕</div>
+  </main>
+</div>
+
+<footer class="stats-bar" id="stats-bar" style="display:none;">
+  <span id="stat-nodes">0 <span data-i18n="stats_nodes">nodes</span></span>
+  <span class="sep">·</span>
+  <span id="stat-edges">0 <span data-i18n="stats_edges">edges</span></span>
+  <span class="sep">·</span>
+  <span id="stat-targets">0 <span data-i18n="stats_targets">targets</span></span>
+</footer>
+
+<!-- ── File Browser Modal ──────────────────────────────────────────── -->
+<div id="file-browser-overlay" class="modal-overlay" style="display:none;">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 data-i18n="browser_title">Select Project Folder</h3>
+      <button class="modal-close" id="browser-close">✕</button>
+    </div>
+    <div class="modal-breadcrumb" id="browser-breadcrumb"></div>
+    <div class="modal-body" id="browser-list"></div>
+    <div class="modal-footer">
+      <button class="btn-cancel" id="browser-cancel" data-i18n="browser_cancel">Cancel</button>
+      <button class="btn-primary" id="browser-select" data-i18n="browser_select">Select</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/i18n.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/file-browser.js"></script>
+<script src="/js/graph.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>
