@@ -40,7 +40,10 @@ uv sync
 ### 运行
 
 ```bash
-# 启动开发服务器
+# 启动服务器
+uv run uvicorn navinclude.main:app
+
+# 开发模式（代码变更自动重载）
 uv run uvicorn navinclude.main:app --reload
 
 # 浏览器打开
@@ -168,4 +171,4 @@ MIT
 
 ## 👤 作者
 
-Flos <siesta.zip@gmail.com>
+Flos
